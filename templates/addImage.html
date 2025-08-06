@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Adicionar Imagem</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?rnd=1" />
+</head>
+<body>
+    <div class="images">
+        {% if images %}
+            {% for image in images %}
+                <div class="imageSample">
+                    <img src="{{ url_for('static', filename='uploads/' + image.base64) }}" 
+                         class="imageSample" 
+                         alt="{{ image.descricao }}" 
+                         onclick="replaceImageHeader('{{ image.id }}')">
+                </div>
+            {% endfor %}
+        {% else %}
+            <p>Nenhuma imagem encontrada.</p>
+        {% endif %}
+    </div>
+
+    <script>
+        function replaceImageHeader(id){
+            window.opener.postMessage(id, '*');
+            window.close();
+        }
+    </script>
+</body>
+</html>

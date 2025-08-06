@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <meta charset="UTF-8">
+        <script src="{{ url_for('static', filename='resources/jquery-3.5.1.min.js') }}"></script>
+        <TITLE>My Personal Webserver</TITLE>
+        <link href="{{ url_for('static', filename='css/style.css') }}?rnd=1" type="text/css" rel="stylesheet" />
+        <link rel="stylesheet" href="{{ url_for('static', filename='fontawesome-free-6.1.1-web/css/all.css') }}">
+    </head>
+    <body onload='getTopics();enableTrigger();'>
+        <script>
+            var $log=0;
+            var d = new Date();
+            var n = d.toLocaleTimeString();
+            $("#hora").html("<a class='time' id='time'>"+n+"</a>");
+            document.onkeyup = function (event) {  
+                event = (event || window.event);  
+                if (event.keyCode == 123 && event.ctrlKey) {  
+                    if($('.cabecalho').is(":visible")){
+                        $('.cabecalho').hide();
+                    }else{
+                        $('.cabecalho').css('display', 'inline-block');
+                    }
+                    return false; 
+                }  
+            }  
+
+            function enableTrigger(){
+                $('#search').on("keyup", function(e) {
+                    if (e.key == 'Enter') {
+                        getTopics();
+                        return false; 
+                    }
+                    if (e.key == 'Escape') {
+                        $('#search').val('');
+                        return false; 
+                    }
+                });
+                
+                $("#desc").keyup(function(e){
+                    if(e.key == 'Escape'){
+                        $("#cancelEdit").click();
+                    }
+                });
+                
+                $("#textoTopico").keyup(function(e){
+                    if(e.key == 'Escape'){
+                        $("#cancelEdit").click();
+                    }
+                });
+                
+                $('#loading').hide();
+            }
+            
+            function getTopics(){
+                $('#loading').show();
+                $('#answers').empty();
+                $search=document.getElementById('search').value;
+                $.ajax({
+                    type: "POST",
+                    url: "/search_hint",
+                    data: { filtro : $search },
+                    dataType: "json",
+                    success: function(data) {
+                        $("#questions").html(data.description);
+                    },
+                    error: function(erro,texto,descricao){alert('não foi possivel carregar a página')}
+                });
+                $('#loading').hide();
+            }
+            
+            function chooseImage(){
+                document.getElementById('desc').focus();
+                var mywindow = window.open("/add_image", "imagemPreview",'height=400,width=600');
+            }
+            
+        </script>
+        <script>
+        function PrintElem(elem)
+{
+            var mywindow = window.open('', 'PRINT', 'height=400,width=600');
+
+            mywindow.document.write('<html><head><title>' + document.title  + '</title>');
+            mywindow.document.write('</head><body >');
+            mywindow.document.write('<h1>' + document.title  + '</h1>');
+            mywindow.document.write(document.getElementById(elem).innerHTML);
+            mywindow.document.write('</body></html>');
+
+            mywindow.document.close();
+            mywindow.focus();
+
+            mywindow.print();
+
+            return true;
+        }
+        
+        function deleteTopic() {
+            const topicId = document.getElementById('id').innerText;
+            if (!topicId) {
+                alert('Nenhum tópico selecionado para apagar.');
+                return;
+            }
+
+            const confirmDelete = confirm('Tem a certeza de que quer apagar este tópico? Esta ação não pode ser desfeita.');
+
+            if (confirmDelete) {
+                $.ajax({
+                    type: "POST",
+                    url: "{{ url_for('delete_topic') }}",
+                    data: { id: topicId },
+                    dataType: "json",
+                    success: function(data) {
+                        if (data.status === 'ok') {
+                            alert('Tópico apagado com sucesso.');
+                            location.reload(); // Recarrega a página para atualizar a lista de tópicos
+                        } else {
+                            alert('Erro ao apagar o tópico: ' + data.description);
+                        }
+                    },
+                    error: function(erro, texto, descricao) {
+                        alert('Não foi possível apagar o tópico. Erro: ' + erro.status);
+                    }
+                });
+            }
+        }
+
+
+
+
+        function getSolution(id){
+            $('#loading').show();
+            $.ajax({
+                type: "POST",
+                url: "{{ url_for('show_solution') }}",
+                data: { id : id },
+                dataType: "json",
+                success: function(data) {
+                    if(data.status == 'error'){
+                        alert('não foi possivel carregar a página: '+data.description);
+                    } else {
+                        var solution = data.description.trim().replace(/&quot;/g,'"');
+                        var regex = /<imagebase64 value="(\d+)"><\/imagebase64>/g;
+                        var match;
+                        
+                        // Itera sobre todas as tags de imagem encontradas
+                        var imageRequests = [];
+                        while ((match = regex.exec(solution)) !== null) {
+                            var imageId = match[1];
+                            // Para cada ID, faz um pedido AJAX para obter o URL
+                            imageRequests.push(
+                                $.ajax({
+                                    type: "POST",
+                                    url: "{{ url_for('get_image_url') }}",
+                                    data: { id: imageId },
+                                    dataType: "json"
+                                }).done(function(imageData) {
+                                    if (imageData.status === 'ok') {
+                                        // Substitui a tag pelo HTML da imagem
+                                        solution = solution.replace(
+                                            `<imagebase64 value="${imageId}"></imagebase64>`,
+                                            `<img src="${imageData.url}" style="max-width: 100%; height: auto;">`
+                                        );
+                                    }
+                                })
+                            );
+                        }
+
+                        // Espera por todos os pedidos de imagem antes de renderizar
+                        $.when.apply($, imageRequests).done(function() {
+                            $(".answers").html(nl2br(solution));
+                            $(".idquestion").html(data.topic);
+                            $(".idanswer").html(data.editMode.trim().replace(/&quot;/g,'"'));
+                            $(".id").html(id);
+                            $('#loading').hide();
+                        });
+                    }
+                },
+                error: function(erro, texto, descricao){
+                    alert('Não foi possivel carregar a página: '+erro.status+'. '+texto)
+                    $('#loading').hide();
+                }
+            });
+        }
+        
+        function SaveRecord(){
+            $('#loading').show();
+            $.ajax({
+                type: "POST",
+                url: "/save_record",
+                data: { id : document.getElementById("id").innerHTML,
+                        topic: document.getElementById("textoTopico").value.trim(),
+                        desc: document.getElementById("desc").value
+                      },
+                dataType: "json",
+                success: function(data) {
+                    if(data.status == 'error'){
+                        alert('não foi possivel carregar a página: '+data.description);
+                    }
+                    else
+                    {
+                        document.getElementById('edit').style.visibility ='hidden';
+                        location.reload();
+                    }
+                },
+                error: function(erro,texto,descricao){alert('não foi possivel carregar a página: '+erro.status+'. '+texto)}
+            });
+            $('#loading').hide();
+        }
+        
+        setInterval(function() {
+            var d = new Date();
+            var n = d.toLocaleTimeString();
+            $("#hora").html("<a class='time' id='time'>"+n+"</a>");
+        }, 1000);
+        
+        function nl2br(str){
+            return str. replace(/(?:\ r\n|\r|\n)/g, '<br>');
+        }
+        
+        function editnew(){
+            document.getElementById('id').innerText='';
+            document.getElementById('idquestion').innerText='';
+            document.getElementById('idanswer').innerText='';
+            edit();
+        }
+        
+        function edit(){
+            var num=document.getElementById('id').innerHTML;
+            document.getElementById('textoTopico').value=document.getElementById('idquestion').innerHTML;
+            cell_string=$('#idanswer').html();
+            $('#desc').val(cell_string.replace(/<br *\/?>/gi, '\n'));
+            document.getElementById('edit').style.visibility ='visible';
+            
+        }
+        
+        window.onmessage = function (e) {
+            
+            if (isNumeric(e.data)) {
+                const el = document.querySelector('.desc');
+                if (el === document.activeElement){
+                    typeInTextarea('<imagebase64 value="'+e.data+'"></imagebase64>');
+                }else{
+                    alert("Vai dar uma volta");
+                }
+            }
+        };
+        
+        function typeInTextarea(newText, el = document.activeElement) {
+            const [start, end] = [el.selectionStart, el.selectionEnd];
+            el.setRangeText(newText, start, end, 'select');
+        }
+        
+        function isNumeric(n) {
+            return !isNaN(parseFloat(n)) && isFinite(n);
+        }
+        
+        </script>
+        <input class="browseFile1" id="browseFile1" type="file" style="display:none;">
+        <div class="header">
+            <div>
+                <a href='#' onclick='location.reload();'><div class="titulo"></div></a>
+            </div>
+            <div class="pesquisa">
+                <input type="text" id='search' class='search'>
+                <input type="button" value="Limpar" onclick='location.reload();'>
+                <input type="button" value="Pesquisar" onclick='getTopics();'>
+                <i class="fas fa-search"></i>
+            </div>
+        </div>
+
+        <div class='corpo'>
+            <div class="QuesContainer">
+                <div class='cabecalho'>
+                    <div class="menu" onclick = "editnew();" >&#9776; &#160;  Novo   </div>
+                    <div class="menu" onclick = "edit();"    >&#9776; &#160;  Editar </div>
+                    <div class="menu" onclick = "window.open('{{ url_for('img_editor') }}');"    >&#9776; &#160;  Banco de imagens </div>
+                </div>
+                <div class='questions' id='questions'></div>
+            </div>
+            <div id='SolContainer' class='SolContainer'>
+                <div class="SolOptions" id="SolOptions"><img src="{{ url_for('static', filename='images/print.ico') }}" width="20px" height="20px" onclick="PrintElem('answers');"></div>
+                <div class='answers' id='answers'></div>
+            </div>
+        </div>
+        <div class='rodape' id='rodape'><div class='copyright' id='copyright'>@Copyright Luís Gonçalves</div><div class='hora' id='hora'></div></div>
+        <div class='edit' id='edit'>
+            <div class='headerEdit'>
+                <div class='tituloEdit'></div>
+            </div>
+            <div class="label"><a class="editLabel">Título:</a></div>
+            <div class='textoTopicoDiv' id='textoTopicoDiv'>
+                <input type='text' class='textoTopico' id='textoTopico'>
+            </div>
+            <div class="label"><a class="editLabel">Descrição:</a></div>
+
+            <div class='descDiv' id='descDiv'>
+                <div class='toolbarEdit' id='toolbar' onclick='chooseImage()'>Imagem</div>
+                <textarea class='desc' id='desc'></textarea>
+            </div>
+            <div class='buttons'>
+                <button id="deleteTopic" class="btn" onclick="deleteTopic();">Eliminar</button>
+                <button id="cancelEdit" class="btn" onclick="document.getElementById('edit').style.visibility ='hidden'">Cancelar</button>
+                <button id="saveRecord" class="btn" onclick="SaveRecord();">Guardar</button>
+            </div>
+        </div>
+        <div class='id' id='id'></div>
+        <div class='idquestion' id='idquestion'></div>
+        <div class='idanswer' id='idanswer'></div>
+        <div class='log' id='log'></div>
+        <div class='loading' id='loading'><i class="fa-solid fa-spinner fa-10x spinner"></i></div>
+    </body>
+</html>
